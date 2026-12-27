@@ -52,5 +52,11 @@ Resolving a path to a file
 file it was found in first (e.g. ``../img.png`` in ``docs/usage.md``
 resolves against ``docs/``), then relative to the current working
 directory. Root-relative paths (``/docs/usage.md``) are tried the same way
-with the leading ``/`` dropped. A path is reported as broken only if
-neither resolution finds an existing file.
+with the leading ``/`` dropped. By default, a path is reported as broken
+only if neither resolution finds an existing file.
+
+With ``--detect-case-mismatch``, the checker compares each component of
+the link with the names listed in its directory. An exact match in either
+location passes. If only the case differs, the checker reports the actual
+path as an error. When multiple spellings could match, it keeps the usual
+existence check without suggesting a correction.

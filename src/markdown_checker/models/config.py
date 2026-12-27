@@ -95,3 +95,8 @@ class Config:
     """``"ci"`` switches CLI output to GitHub Actions ``::error``/``::warning``
     annotations; ``"local"`` uses plain coloured console output.
     """
+
+    detect_case_mismatch: bool = False
+    """Check the spelling of local path components in ``check_broken_paths``,
+    even on case-insensitive filesystems.
+    """

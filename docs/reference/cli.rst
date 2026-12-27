@@ -70,6 +70,26 @@ Description
 
     markdown-checker . -f check_broken_paths --extensions=.md,.ipynb,.txt
 
+``--detect-case-mismatch`` / ``--no-detect-case-mismatch``
+----------------------------------------------------------
+
+Type
+  Boolean flag.
+Default
+  Disabled.
+Constraints
+  Only affects ``check_broken_paths``.
+Description
+  Report file or directory names that differ in case as errors, even if
+  the local filesystem accepts the link. For example, a link to
+  ``images/logo.png`` can work on Windows but fail on Linux when the file
+  is named ``Images/Logo.png``. The report shows the spelling on disk
+  when there is a unique match. Files are never rewritten.
+
+.. code-block:: bash
+
+    markdown-checker docs/ -f check_broken_paths --detect-case-mismatch
+
 ``-td``, ``--tracking-domains``
 -----------------------------------
 

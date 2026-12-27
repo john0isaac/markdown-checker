@@ -20,8 +20,9 @@ Ignores
     before checking existence.
 Options that affect it
     ``SRC``/``--dir``, ``--extensions``, ``--skip-files`` (which files are
-    scanned in the first place). Domain/URL skip options do not apply -
-    this check never makes network requests.
+    scanned in the first place). Enable ``--detect-case-mismatch`` to
+    check file and directory names against their spelling on disk.
+    Domain/URL skip options do not apply to local paths.
 Sample finding
     .. code-block:: text
 

@@ -1,6 +1,9 @@
+from unittest.mock import patch
+
 import pytest
 
 from markdown_checker.checks.broken_paths import BrokenPathsCheck
+from markdown_checker.models.config import Config
 from markdown_checker.models.path import MarkdownPath
 from markdown_checker.utils.extract_links import MarkdownLinks
 
@@ -63,3 +66,65 @@ def test_urls_are_ignored(check, make_markdown_url, make_markdown_links):
     links = make_markdown_links(urls=[make_markdown_url("https://example.com")])
     result = check.run(links)
     assert result == []
+
+
+def test_case_mismatch_on_case_insensitive_filesystem(check, tmp_path):
+    """A successful existence check can hide a spelling that breaks on Linux."""
+    target = tmp_path / "alfred.jpg"
+    target.touch()
+    path = MarkdownPath(link="Alfred.jpg", line_number=1, file_path=tmp_path / "index.md")
+    links = MarkdownLinks(urls=[], paths=[path])
+    with patch.object(MarkdownPath, "exists", return_value=True):
+        assert check.run(links) == []
+        assert check.run(links, Config(detect_case_mismatch=True)) == [path]
+    assert path.issue_level == "error"
+    assert "case mismatch" in path.issue
+    assert target.as_posix() in path.issue
+    assert path.resolved_path == target
+
+
+@pytest.mark.parametrize("link", ["../assets/Foo%20Bar.png?v=1#part", "/assets/foo%20bar.PNG#part"])
+def test_case_mismatch_in_directory_or_file(check, tmp_path, monkeypatch, link):
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "Assets" / "Foo Bar.png"
+    target.parent.mkdir()
+    target.touch()
+    (tmp_path / "docs").mkdir()
+    path = MarkdownPath(link=link, line_number=2, file_path=tmp_path / "docs" / "index.md")
+    assert check.run(MarkdownLinks([], [path]), Config(detect_case_mismatch=True)) == [path]
+    assert path.link == link
+    assert path.resolved_path == target
+    assert target.as_posix() in path.issue
+
+
+def test_exact_match_in_either_location_wins(check, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "Readme.md").touch()
+    (tmp_path / "README.md").touch()
+    paths = [MarkdownPath(link, 1, docs / "index.md") for link in ("Readme.md", "README.md")]
+    assert check.run(MarkdownLinks([], paths), Config(detect_case_mismatch=True)) == []
+
+
+def test_exact_match_with_parent_step_in_source_path(check, tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "Guide.md").touch()
+    path = MarkdownPath("Guide.md", 1, tmp_path / "docs" / ".." / "index.md")
+    assert check.run(MarkdownLinks([], [path]), Config(detect_case_mismatch=True)) == []
+
+
+@pytest.mark.parametrize("names", [("README.md", "Readme.md"), ("README.md",)])
+def test_ambiguous_case_keeps_missing_path_error(check, tmp_path, monkeypatch, names):
+    """Do not guess if multiple spellings match a missing file."""
+    monkeypatch.chdir(tmp_path)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for name in names:
+        (docs / name).touch()
+    (tmp_path / "ReAdMe.md").touch()
+    if (tmp_path / "readme.md").exists():
+        pytest.skip("requires distinct case-sensitive directory entries")
+    path = MarkdownPath("readme.md", 1, docs / "index.md")
+    assert check.run(MarkdownLinks([], [path]), Config(detect_case_mismatch=True)) == [path]
+    assert path.issue == f"could not be found at {path.get_full_path().as_posix()}"
