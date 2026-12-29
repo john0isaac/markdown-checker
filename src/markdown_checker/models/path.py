@@ -104,9 +104,17 @@ class MarkdownPath(MarkdownLinkBase):
         Missing, ambiguous or unreadable paths fall back to the normal
         existence check.
         """
-        relative = Path(os.path.normpath(self.remove_fragments().lstrip("/")))
+        raw = Path(self.remove_fragments().lstrip("/"))
+        relative = Path(os.path.normpath(raw))
         if relative.anchor:
             return None
+        if raw != relative:
+            # Collapsing "link/.." can change the target of the cwd lookup.
+            try:
+                if raw.resolve() != relative.resolve():
+                    return None
+            except (OSError, RuntimeError):
+                return None
 
         candidates = set()
         source_dir = Path(os.path.abspath(self.file_path)).parent
@@ -116,6 +124,9 @@ class MarkdownPath(MarkdownLinkBase):
             except _AmbiguousCase:
                 return None
             except OSError:
+                # A file may be accessible even when its directory cannot be listed.
+                if os.path.exists(base / relative):
+                    return None
                 continue
             if actual is not None:
                 if str(actual) == os.path.normpath(base / relative):

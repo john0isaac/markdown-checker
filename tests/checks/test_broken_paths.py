@@ -1,3 +1,4 @@
+import os
 from unittest.mock import patch
 
 import pytest
@@ -105,6 +106,46 @@ def test_exact_match_in_either_location_wins(check, tmp_path, monkeypatch):
     (tmp_path / "README.md").touch()
     paths = [MarkdownPath(link, 1, docs / "index.md") for link in ("Readme.md", "README.md")]
     assert check.run(MarkdownLinks([], paths), Config(detect_case_mismatch=True)) == []
+
+
+def test_case_check_when_source_directory_cannot_be_listed(check, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "Guide.md").touch()
+    (tmp_path / "GUIDE.md").touch()
+    (tmp_path / "ABOUT.md").touch()
+    listdir = os.listdir
+
+    def restricted_listdir(directory):
+        if directory == docs:
+            raise PermissionError
+        return listdir(directory)
+
+    monkeypatch.setattr(os, "listdir", restricted_listdir)
+    exact = MarkdownPath("Guide.md", 1, docs / "index.md")
+    mismatch = MarkdownPath("About.md", 2, docs / "index.md")
+    links = MarkdownLinks([], [exact, mismatch])
+    assert check.run(links, Config(detect_case_mismatch=True)) == [mismatch]
+    assert "case mismatch" in mismatch.issue
+    assert mismatch.resolved_path == tmp_path / "ABOUT.md"
+
+
+def test_parent_step_through_symlink_preserves_exact_match(check, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs").mkdir()
+    assets = tmp_path / "actual" / "assets"
+    assets.mkdir(parents=True)
+    (assets.parent / "Guide.md").touch()
+    (tmp_path / "GUIDE.md").touch()
+    try:
+        (tmp_path / "alias").symlink_to(assets, target_is_directory=True)
+    except OSError:
+        pytest.skip("requires directory symlinks")
+
+    path = MarkdownPath("alias/../Guide.md", 1, tmp_path / "docs" / "index.md")
+    assert path.exists()
+    assert check.run(MarkdownLinks([], [path]), Config(detect_case_mismatch=True)) == []
 
 
 def test_exact_match_with_parent_step_in_source_path(check, tmp_path):
