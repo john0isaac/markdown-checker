@@ -116,6 +116,11 @@ class ListOfStrings(click.Option):
     required=False,
 )
 @click.option(
+    "--detect-case-mismatch/--no-detect-case-mismatch",
+    default=False,
+    help="Report file and directory case mismatches in check_broken_paths.",
+)
+@click.option(
     "-td",
     "--tracking-domains",
     cls=ListOfStrings,
@@ -264,6 +269,7 @@ def main(
     func: str,
     guide_url: str | None,
     extensions: list[str],
+    detect_case_mismatch: bool,
     skip_files: list[str],
     skip_domains: list[str],
     skip_urls_containing: list[str],
@@ -317,6 +323,7 @@ def main(
     files_paths = [file_path for file_path in files_paths if file_path.name not in skip_files]
 
     config = Config(
+        detect_case_mismatch=detect_case_mismatch,
         skip_domains=skip_domains,
         skip_urls_containing=skip_urls_containing,
         tracking_domains=tracking_domains,

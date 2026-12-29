@@ -56,6 +56,24 @@ def test_cli_check_broken_paths(runner, resources_dir):
     assert "Checked" in result.output
 
 
+def test_cli_detect_case_mismatch(runner, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "Guide.md").touch()
+    source = tmp_path / "index.md"
+    source.write_text("[guide](./guide.md#intro)")
+    args = [str(source), "-f", "check_broken_paths", "-o", "-"]
+
+    result = runner.invoke(main, [*args, "--detect-case-mismatch"])
+    assert result.exit_code == 1
+    assert "case mismatch" in result.output
+    assert "Guide.md" in result.output
+    assert source.read_text() == "[guide](./guide.md#intro)"
+
+    (tmp_path / "pyproject.toml").write_text("[tool.markdown-checker]\ndetect-case-mismatch = true\n")
+    assert "case mismatch" in runner.invoke(main, args).output
+    assert "case mismatch" not in runner.invoke(main, [*args, "--no-detect-case-mismatch"]).output
+
+
 def test_cli_check_urls_tracking(runner, resources_dir, tmp_path, monkeypatch):
     """Runs check_urls_tracking on test resources without crashing."""
     monkeypatch.chdir(tmp_path)

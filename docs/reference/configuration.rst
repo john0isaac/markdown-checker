@@ -44,6 +44,9 @@ Keys
    * - ``extensions``
      - ``--extensions``
      - array of strings
+   * - ``detect-case-mismatch``
+     - ``--detect-case-mismatch``/``--no-detect-case-mismatch``
+     - boolean
    * - ``tracking-domains``
      - ``--tracking-domains``
      - array of strings

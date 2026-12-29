@@ -8,6 +8,30 @@ from markdown_checker.patterns import QUERY_OR_ANCHOR_PATTERN
 from markdown_checker.patterns import TRACKING_QUERY_PATTERN
 
 
+class _AmbiguousCase(Exception):
+    """Multiple entries match a component, so neither root can be recommended."""
+
+
+def _match_case(directory: Path, relative: Path) -> Path | None:
+    """Walk a relative path, accepting only exact or unambiguous names."""
+    for part in relative.parts:
+        if part == "..":
+            directory = directory.parent
+            continue
+        # exists() and Path equality can both ignore case on Windows.
+        names = os.listdir(directory)
+        if part not in names:
+            folded = part.casefold()
+            matches = [name for name in names if name.casefold() == folded]
+            if not matches:
+                return None
+            if len(matches) > 1:
+                raise _AmbiguousCase
+            part = matches[0]
+        directory /= part
+    return directory if directory.exists() else None
+
+
 @dataclass(slots=True)
 class MarkdownPath(MarkdownLinkBase):
     """A relative (or root-relative) file path extracted from a markdown link.
@@ -72,6 +96,43 @@ class MarkdownPath(MarkdownLinkBase):
             The resolved path, as a normalized string.
         """
         return os.path.normpath(os.path.join(os.path.dirname(self.file_path), self.remove_fragments()))
+
+    def case_mismatch(self) -> Path | None:
+        """Return the unique on-disk spelling of a mis-cased link, if any.
+
+        An exact match in either location checked by :meth:`exists` wins.
+        Missing, ambiguous or unreadable paths fall back to the normal
+        existence check.
+        """
+        raw = Path(self.remove_fragments().lstrip("/"))
+        relative = Path(os.path.normpath(raw))
+        if relative.anchor:
+            return None
+        if raw != relative:
+            # Collapsing "link/.." can change the target of the cwd lookup.
+            try:
+                if raw.resolve() != relative.resolve():
+                    return None
+            except (OSError, RuntimeError):
+                return None
+
+        candidates = set()
+        source_dir = Path(os.path.abspath(self.file_path)).parent
+        for base in dict.fromkeys((source_dir, Path.cwd())):
+            try:
+                actual = _match_case(base, relative)
+            except _AmbiguousCase:
+                return None
+            except OSError:
+                # A file may be accessible even when its directory cannot be listed.
+                if os.path.exists(base / relative):
+                    return None
+                continue
+            if actual is not None:
+                if str(actual) == os.path.normpath(base / relative):
+                    return None
+                candidates.add(actual)
+        return candidates.pop() if len(candidates) == 1 else None
 
     def exists(self) -> bool:
         """
